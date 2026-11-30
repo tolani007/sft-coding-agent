@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """
 push_dataset.py
-Push local cleaned JSONL splits and dataset card to Hugging Face Hub.
+Push local cleaned JSONL splits (as Parquet) and dataset card to Hugging Face Hub.
 """
 
 import os
+import tempfile
 from pathlib import Path
 from datasets import load_dataset
-from huggingface_hub import HfApi, hf_hub_download
+from huggingface_hub import CommitOperationAdd, HfApi
 
 ROOT = Path(__file__).resolve().parent.parent
 env_path = ROOT / ".env"
@@ -35,34 +36,25 @@ dataset = load_dataset(
 )
 
 print(f"Loaded clean splits: train={len(dataset['train'])}, test={len(dataset['test'])}")
-dataset.push_to_hub(REPO_NAME, token=HF_TOKEN, private=False)
 
-# Merge auto-generated dataset_info YAML with our human-readable HF_README.md body
-api = HfApi(token=HF_TOKEN)
-hub_readme_path = hf_hub_download(REPO_NAME, "README.md", repo_type="dataset", token=HF_TOKEN)
-hub_readme = Path(hub_readme_path).read_text()
+with tempfile.TemporaryDirectory() as tmpdir:
+    train_pq = os.path.join(tmpdir, "train-00000-of-00001.parquet")
+    test_pq = os.path.join(tmpdir, "test-00000-of-00001.parquet")
+    dataset["train"].to_parquet(train_pq)
+    dataset["test"].to_parquet(test_pq)
 
-local_readme = (ROOT / "HF_README.md").read_text()
-# Strip frontmatter from local_readme
-if local_readme.startswith("---"):
-    parts = local_readme.split("---", 2)
-    body = parts[2].strip() if len(parts) == 3 else local_readme
-else:
-    body = local_readme.strip()
+    readme_bytes = (ROOT / "HF_README.md").read_bytes()
 
-# Keep hub_readme's dataset_info frontmatter if present
-if hub_readme.startswith("---"):
-    hparts = hub_readme.split("---", 2)
-    frontmatter = "---" + hparts[1] + "---\n\n"
-else:
-    frontmatter = ""
-
-merged_readme = frontmatter + body + "\n"
-api.upload_file(
-    path_or_fileobj=merged_readme.encode(),
-    path_in_repo="README.md",
-    repo_id=REPO_NAME,
-    repo_type="dataset",
-)
+    api = HfApi(token=HF_TOKEN)
+    api.create_commit(
+        repo_id=REPO_NAME,
+        repo_type="dataset",
+        commit_message="Upload cleaned 6,238 SFT coding agent traces",
+        operations=[
+            CommitOperationAdd(path_in_repo="data/train-00000-of-00001.parquet", path_or_fileobj=train_pq),
+            CommitOperationAdd(path_in_repo="data/test-00000-of-00001.parquet", path_or_fileobj=test_pq),
+            CommitOperationAdd(path_in_repo="README.md", path_or_fileobj=readme_bytes),
+        ],
+    )
 
 print(f"Clean dataset and README pushed to https://huggingface.co/datasets/{REPO_NAME}")
