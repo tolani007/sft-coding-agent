@@ -1,37 +1,32 @@
 model:
-  name: "google/gemma-4-4b-it"
+  name: "google/gemma-2-9b-it"
   quantization: "nf4"
   max_seq_length: 4096
-  attn_implementation: "eager"
 lora:
   r: 16
   alpha: 32
-  dropout: 0.05
+  dropout: 0.0
   target_modules: ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"]
 training:
-  epochs: 3
-  batch_size: 2
-  gradient_accumulation: 8
-  learning_rate: 2.0e-5
+  epochs: 1
+  batch_size: 4
+  gradient_accumulation: 4
+  learning_rate: 2.0e-4
   lr_scheduler: "cosine"
-  warmup_ratio: 0.1
+  warmup_steps: 20
   bf16: true
   gradient_checkpointing: true
-  save_steps: 100
-  eval_steps: 100
+  save_steps: 50
+  eval_steps: 50
   logging_steps: 10
 data:
-  trace_bucket: "hf://buckets/burtenshaw/sft-on-traces"
-  dataset_name: "badlogicgames/pi-mono"
-  chat_dataset: "sergiopaniego/pi-mono-chat"
+  hub_dataset: "focustiki/sft-coding-agent-traces"
   train_split: 0.9
-  max_samples: null
-  min_turns: 3
-  max_tokens: 32768
+  max_tokens: 24000
 tracking:
-  tool: "trackio"
-  project: "sft-coding-agent-pi-mono"
+  tool: "wandb"
+  project: "eigentiki-sft"
 output:
-  checkpoint_dir: "./checkpoints"
+  checkpoint_dir: "./outputs"
   data_dir: "./data"
   log_dir: "./logs"

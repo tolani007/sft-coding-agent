@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
 """
-push_dataset.py - Push local processed JSONL data to Hugging Face Hub
-
-Google Colab runs in the cloud and cannot directly access your Mac's hard drive.
-To train on Colab, we first upload our 6,600+ compiled examples to the Hugging Face Hub.
+push_dataset.py
+Push local cleaned JSONL splits and dataset card to Hugging Face Hub.
 """
-import os
-from datasets import load_dataset
-from pathlib import Path
 
-# Load HF token
-_env_path = Path(__file__).resolve().parent.parent / ".env"
-if _env_path.exists():
-    for line in _env_path.read_text().splitlines():
+import os
+from pathlib import Path
+from datasets import load_dataset
+from huggingface_hub import HfApi, hf_hub_download
+
+ROOT = Path(__file__).resolve().parent.parent
+env_path = ROOT / ".env"
+if env_path.exists():
+    for line in env_path.read_text().splitlines():
         if line.startswith("HF_TOKEN="):
             os.environ.setdefault("HF_TOKEN", line.split("=", 1)[1].strip())
 
@@ -20,30 +20,49 @@ HF_TOKEN = os.environ.get("HF_TOKEN")
 if not HF_TOKEN:
     raise RuntimeError("Set HF_TOKEN in your environment or .env file")
 
-# Target dataset repository
-USERNAME = "focustiki"
-REPO_NAME = f"{USERNAME}/sft-coding-agent-traces"
+REPO_NAME = "focustiki/sft-coding-agent-traces"
 
 print("=" * 60)
-print(f"PUSHING DATASET TO HUGGING FACE: {REPO_NAME}")
+print(f"PUSHING CLEAN DATASET TO HUGGING FACE: {REPO_NAME}")
 print("=" * 60)
 
-# Load the merged dataset from local JSONL files
-print("Loading local JSONL files...")
 dataset = load_dataset(
     "json",
     data_files={
-        "train": "data/train.jsonl",
-        "test": "data/eval.jsonl"
-    }
+        "train": str(ROOT / "data" / "train.jsonl"),
+        "test": str(ROOT / "data" / "eval.jsonl"),
+    },
 )
 
-print(f"Loaded:")
-print(f"  Train: {len(dataset['train'])} examples")
-print(f"  Test:  {len(dataset['test'])} examples")
-
-print(f"\nUploading to https://huggingface.co/datasets/{REPO_NAME} ...")
+print(f"Loaded clean splits: train={len(dataset['train'])}, test={len(dataset['test'])}")
 dataset.push_to_hub(REPO_NAME, token=HF_TOKEN, private=False)
 
-print("\n Dataset successfully pushed!")
-print(f"You can now load it in Colab using: load_dataset('{REPO_NAME}')")
+# Merge auto-generated dataset_info YAML with our human-readable HF_README.md body
+api = HfApi(token=HF_TOKEN)
+hub_readme_path = hf_hub_download(REPO_NAME, "README.md", repo_type="dataset", token=HF_TOKEN)
+hub_readme = Path(hub_readme_path).read_text()
+
+local_readme = (ROOT / "HF_README.md").read_text()
+# Strip frontmatter from local_readme
+if local_readme.startswith("---"):
+    parts = local_readme.split("---", 2)
+    body = parts[2].strip() if len(parts) == 3 else local_readme
+else:
+    body = local_readme.strip()
+
+# Keep hub_readme's dataset_info frontmatter if present
+if hub_readme.startswith("---"):
+    hparts = hub_readme.split("---", 2)
+    frontmatter = "---" + hparts[1] + "---\n\n"
+else:
+    frontmatter = ""
+
+merged_readme = frontmatter + body + "\n"
+api.upload_file(
+    path_or_fileobj=merged_readme.encode(),
+    path_in_repo="README.md",
+    repo_id=REPO_NAME,
+    repo_type="dataset",
+)
+
+print(f"Clean dataset and README pushed to https://huggingface.co/datasets/{REPO_NAME}")
