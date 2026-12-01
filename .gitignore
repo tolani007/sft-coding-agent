@@ -1,8 +1,11 @@
 data/
 checkpoints/
+outputs/
 logs/
 __pycache__/
 .env
 *.pyc
 wandb/
 .ipynb_checkpoints/
+.DS_Store
+trace_viewer.html

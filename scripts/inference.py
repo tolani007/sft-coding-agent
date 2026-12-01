@@ -1,46 +1,64 @@
+#!/usr/bin/env python3
+"""
+Standalone inference script to test focustiki/eigentiki on a coding task.
+"""
+
 import torch
-from transformers import AutoModelForCausalLM, AutoTokenizer
+from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
+
+PI_SYSTEM_PROMPT = """You are eigentiki, an expert coding agent. You solve software tasks by reading files, running commands, editing code, and writing files.
+
+Available tools:
+- bash: Execute shell commands. Arguments: {"command": "<shell command>"}
+- read: Read file contents. Arguments: {"path": "<file path>"}
+- write: Create or overwrite a file. Arguments: {"path": "<file path>", "content": "<file content>"}
+- edit: Replace exact text in a file. Arguments: {"path": "<file path>", "oldText": "<exact text>", "newText": "<replacement>"}
+
+Before acting, reason step by step inside <think>...</think> tags. To call one or more tools, output a JSON list inside <tool_call>...</tool_call> tags. Wait for each <tool_response> before continuing."""
+
 
 def test_agent():
     model_id = "focustiki/eigentiki"
     print(f"Loading model: {model_id}")
-    
+
     tokenizer = AutoTokenizer.from_pretrained(model_id)
-    
-    # We load in 4-bit to save memory if running locally
+    bnb_config = BitsAndBytesConfig(
+        load_in_4bit=True,
+        bnb_4bit_quant_type="nf4",
+        bnb_4bit_compute_dtype=torch.bfloat16,
+        bnb_4bit_use_double_quant=True,
+    )
     model = AutoModelForCausalLM.from_pretrained(
         model_id,
+        quantization_config=bnb_config,
         device_map="auto",
-        load_in_4bit=True,
     )
 
-    print("\nModel loaded. Preparing the test task...")
-    
     messages = [
-        {
-            "role": "system", 
-            "content": "You are a smart coding assistant. You have access to a tool named `run_python_code(code: str)`. You must use this tool if you need to run code."
-        },
-        {
-            "role": "user", 
-            "content": "Can you write a python script to calculate the square root of 144 and run it for me?"
-        }
+        {"role": "system", "content": PI_SYSTEM_PROMPT},
+        {"role": "user", "content": "Write a Python script named root.py that prints the square root of 144, then run it."},
     ]
 
-    # Use ChatML format since we trained with it
-    prompt = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
-    inputs = tokenizer(prompt, return_tensors="pt").to(model.device)
+    tokenized = tokenizer.apply_chat_template(
+        messages,
+        tokenize=True,
+        add_generation_prompt=True,
+        return_dict=True,
+        return_tensors="pt",
+    ).to(model.device)
 
-    print("\nAsking the agent to solve the task...")
-    outputs = model.generate(**inputs, max_new_tokens=150)
-    
-    response = tokenizer.decode(outputs[0], skip_special_tokens=False)
-    
-    print("\n--- Agent Response ---")
-    # We print only the new generated text
-    response_clean = response.split("<|im_start|>assistant\n")[-1].replace("<|im_end|>", "")
-    print(response_clean.strip())
-    print("----------------------")
+    outputs = model.generate(
+        **tokenized,
+        max_new_tokens=400,
+        do_sample=False,
+        eos_token_id=tokenizer.eos_token_id,
+        pad_token_id=tokenizer.pad_token_id,
+    )
+
+    reply = tokenizer.decode(outputs[0][tokenized["input_ids"].shape[1]:], skip_special_tokens=True)
+    print("\neigentiki reply:\n")
+    print(reply.strip())
+
 
 if __name__ == "__main__":
     test_agent()

@@ -58,22 +58,15 @@ from pathlib import Path
 # SYSTEM PROMPT - This defines the agent's identity and tool schemas.
 # The model sees this at position 0 of every conversation.
 # ─────────────────────────────────────────────────────────────────────────────
-SYSTEM_PROMPT = """You are an expert coding agent with access to the following tools:
+SYSTEM_PROMPT = """You are eigentiki, an expert coding agent. You solve software tasks by reading files, running commands, editing code, and writing files.
 
-- **exec_command**: Execute shell commands in the workspace.
-  Usage: {"name": "exec_command", "arguments": {"cmd": "<shell command>", "workdir": "<directory>"}}
+Available tools:
+- bash: Execute shell commands. Arguments: {"command": "<shell command>"}
+- read: Read file contents. Arguments: {"path": "<file path>"}
+- write: Create or overwrite a file. Arguments: {"path": "<file path>", "content": "<file content>"}
+- edit: Replace exact text in a file. Arguments: {"path": "<file path>", "oldText": "<exact text>", "newText": "<replacement>"}
 
-- **read_file**: Read the contents of a file.
-  Usage: {"name": "read_file", "arguments": {"path": "<file path>"}}
-
-- **write_file**: Write content to a file.
-  Usage: {"name": "write_file", "arguments": {"path": "<file path>", "content": "<content>"}}
-
-- **edit_file**: Edit a file using search/replace.
-  Usage: {"name": "edit_file", "arguments": {"path": "<path>", "search": "<old text>", "replace": "<new text>"}}
-
-Before taking action, reason about the task. Then call the appropriate tool.
-After receiving tool results, continue reasoning and acting until the task is complete."""
+Before acting, reason step by step inside <think>...</think> tags. To call one or more tools, output a JSON list inside <tool_call>...</tool_call> tags. Wait for each <tool_response> before continuing."""
 
 # ─────────────────────────────────────────────────────────────────────────────
 # PRIVACY PATTERNS - Redact anything that looks like a secret.

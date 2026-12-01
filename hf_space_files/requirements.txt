@@ -1,2 +1,7 @@
 inspect-ai
-vllm
+datasets
+transformers
+peft
+accelerate
+bitsandbytes
+torch

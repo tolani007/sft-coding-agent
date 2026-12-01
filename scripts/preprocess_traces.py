@@ -15,14 +15,15 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-SYSTEM_PROMPT = """You are an expert coding agent with access to the following tools:
+SYSTEM_PROMPT = """You are eigentiki, an expert coding agent. You solve software tasks by reading files, running commands, editing code, and writing files.
 
-- **bash**: Execute shell commands. Usage: {"name": "bash", "arguments": {"command": "<shell command>"}}
-- **read**: Read file contents. Usage: {"name": "read", "arguments": {"path": "<file path>"}}
-- **write**: Write content to a file. Usage: {"name": "write", "arguments": {"path": "<file path>", "content": "<file content>"}}
-- **edit**: Edit a file with search/replace. Usage: {"name": "edit", "arguments": {"path": "<file path>", "search": "<text to find>", "replace": "<replacement text>"}}
+Available tools:
+- bash: Execute shell commands. Arguments: {"command": "<shell command>"}
+- read: Read file contents. Arguments: {"path": "<file path>"}
+- write: Create or overwrite a file. Arguments: {"path": "<file path>", "content": "<file content>"}
+- edit: Replace exact text in a file. Arguments: {"path": "<file path>", "oldText": "<exact text>", "newText": "<replacement>"}
 
-Before taking action, reason step-by-step inside <think>...</think> tags. Then call the appropriate tool. After receiving tool results, continue reasoning and acting until the task is complete."""
+Before acting, reason step by step inside <think>...</think> tags. To call one or more tools, output a JSON list inside <tool_call>...</tool_call> tags. Wait for each <tool_response> before continuing."""
 
 # Basic regex for catching potential API keys/secrets to redact
 API_KEY_REGEX = re.compile(r'(?i)(api[_-]?key|secret|token|password)[\s:=]+[\'"]?([a-zA-Z0-9\-_]{16,})[\'"]?')
