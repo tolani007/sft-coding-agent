@@ -1,39 +1,52 @@
-# SFT Coding Agent - eigentiki
+# SFT Coding Agent: eigentiki
 
-I trained a large language model to work as an autonomous coding agent. I named it eigentiki. I used a method called Supervised Fine-Tuning.
+I trained a large language model to work as a coding agent. I named it `eigentiki`. I used Supervised Fine-Tuning (SFT) with 4-bit QLoRA and Unsloth.
 
-## What this project does
+## What This Project Does
 
-I took a base model (Google Gemma 2 9B). I taught it how to think, use tools, and fix errors. I trained it on 6,625 real coding sessions. 
+I started from the base model `google/gemma-2-9b-it`. I taught it how to think step by step inside `<think>` tags, call coding tools (`bash`, `read`, `write`, `edit`) inside `<tool_call>` JSON blocks, and fix errors across multiple turns. I trained it on **6,238** clean coding sessions (**5,614** train and **624** test).
 
-The most important part of this training is "completion-only loss masking". I forced the model to only learn from the agent actions. I hid the system prompts and the tool outputs during training. This stops the model from trying to guess what the computer will say back to it.
+The core rule in this project is **completion-only loss masking**:
+* I set the training mask to `-100` on 100 percent of system prompts, user prompts, and `<tool_response>` outputs.
+* The model learns **only** from assistant thinking, tool calls, answers, and `<|im_end|>` stop tokens.
+* It never tries to guess random file text or terminal logs from the outside world.
 
-## Links
+## Project Links
 
 * **Model on Hugging Face:** [focustiki/eigentiki](https://huggingface.co/focustiki/eigentiki)
-* **Dataset on Hugging Face:** [focustiki/sft-coding-agent-traces](https://huggingface.co/focustiki/sft-coding-agent-traces)
-* **Training Code:** [notebooks/sft_training.ipynb](notebooks/sft_training.ipynb)
+* **Dataset on Hugging Face:** [focustiki/sft-coding-agent-traces](https://huggingface.co/datasets/focustiki/sft-coding-agent-traces)
+* **Training Sweep Notebook:** [notebooks/sft_training.ipynb](notebooks/sft_training.ipynb)
+* **Benchmark Notebook:** [notebooks/eval_agent.ipynb](notebooks/eval_agent.ipynb)
+* **Agent Test Notebook:** [notebooks/inference.ipynb](notebooks/inference.ipynb)
+* **Evaluation Guide:** [EVALUATION_GUIDE.md](EVALUATION_GUIDE.md)
 
-## How I did the training
+## How I Trained and Selected the Model
 
-I did not guess the best settings. I ran a sweep of three different setups. I set a rule to pick the winner based on the lowest evaluation loss on held-out data. I trained the model using 4-bit QLoRA and Unsloth on an A100 GPU in Google Colab.
+I did not guess which settings work best. Before training started, I fixed one clear rule: **the run with the lowest evaluation loss on held-out test data wins**. I ran a 3-run sweep on a 95 GB NVIDIA RTX PRO 6000 Blackwell GPU in Google Colab and tracked every run live in Weights and Biases.
 
-### Sweep Results
+### Final Sweep Results (v2 Clean Mask)
 
 | Run Name | Learning Rate | LoRA Rank | Sequence Length | Eval Loss | Train Loss |
 |---|---|---|---|---|---|
-| **run_1 (Winner)** | 0.0002 | 16 | 4096 | **4.5200** | 5.6922 |
-| run_2 | 0.0001 | 32 | 8192 | 4.6942 | 5.9130 |
-| run_3 | 0.00005 | 64 | 8192 | 4.8814 | 6.1487 |
+| `run_1` | `0.0002` | `16` | `4096` | `0.5167` | `0.5658` |
+| **`run_2` (Winner)** | **`0.0001`** | **`32`** | **`8192`** | **`0.4379`** | **`0.4849`** |
+| `run_3` | `0.00005` | `64` | `8192` | `0.4417` | `0.4885` |
 
-Run 1 won because it had the lowest evaluation loss (4.5200). I uploaded this winning version to Hugging Face.
+`run_2` won with the lowest evaluation loss (**`0.4379`**). I uploaded this winning adapter, its custom ChatML tool template, and `sweep_log.json` to Hugging Face.
 
-## Sanity Check
+### Key Lesson From Fixing Loss Masking
 
-I tested the winning model on 10 HumanEval Python problems. The model successfully generated code for all 10 problems. This proved the training did not break the base coding skills of the model. A full evaluation of agent skills requires Inspect AI and vLLM.
+In my first draft (v1), a ChatML role mismatch left tool outputs unmasked and blank lines caused token merges. That bug kept evaluation loss high (`4.5201`) and made 8,192-token runs score worse than 4,096-token runs because longer sequences contained more random terminal text.
+
+After I cleaned 2,414 empty turns from the data and built exact turn-by-turn `-100` masking (v2), evaluation loss dropped from `4.5201` down to **`0.4379`**, and longer context (`8192` tokens in `run_2`) clearly beat `4096` tokens (`0.5167`).
+
+## Unit Test Sanity Check
+
+Right after the sweep, I tested the winning `run_2` model on the first 10 official HumanEval Python problems with real unit tests. It passed **`10/10` unit tests** (`100 percent`). For the full 164-problem HumanEval test and tool format check, use [notebooks/eval_agent.ipynb](notebooks/eval_agent.ipynb) or [scripts/evaluate_agent.py](scripts/evaluate_agent.py).
 
 ## Folder Structure
 
-* `scripts/`: Code to clean private data, merge trace files, and push the dataset to Hugging Face.
-* `notebooks/`: The Google Colab notebook used for the training sweep.
-* `configs/`: Files that hold settings for the project.
+* `notebooks/`: Google Colab notebooks for the 3-run training sweep, the 164-problem evaluation, and quick agent testing.
+* `scripts/`: Python scripts to download traces, remove private keys, merge and clean data, push to Hugging Face, and run Inspect AI tests.
+* `configs/`: Default project settings (`configs/default.yaml`).
+* `hf_space_files/`: Docker setup files to run Inspect AI and Inspect View on a GPU Space.
